@@ -18,7 +18,9 @@ Python includes python-docx, python-pptx, openpyxl, XlsxWriter, pypdf,
 pypdfium2, ReportLab, Pillow, pandas and NumPy. The full set adds SciPy,
 Matplotlib, DuckDB and PyArrow. Node includes the LibreOffice WebAssembly
 converter, Zod and Noto Sans SC. The converter takes an Office input file up
-to 64 MiB and a new PDF output path. See [third-party sources](THIRD_PARTY.md).
+to 64 MiB and a new PDF output path. The worker limits output to 256 MiB.
+If the first worker times out after 30 seconds, one fresh worker gets 100
+seconds to finish. Only a successful conversion creates the destination. See [third-party sources](THIRD_PARTY.md).
 
 ## Build and test
 
@@ -27,6 +29,7 @@ the repository root with an unused output version.
 
 ```sh
 python3 -m unittest -v
+node --test test_office.mjs
 python3 build.py v0.1.0
 (cd dist/v0.1.0 && shasum -a 256 -c SHA256SUMS)
 python3 smoke.py dist/v0.1.0

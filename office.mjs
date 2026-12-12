@@ -1,7 +1,9 @@
-// The import resolves beside this script in the leased Node package, independent of the workspace.
-import { open, readFile, writeFile } from 'node:fs/promises';
+// Keep the original input in this process. The WASM worker never opens the
+// destination, so a timeout cannot leave a partial PDF or repeat a user write.
+import { spawnSync } from 'node:child_process';
+import { open, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { createConverter } from '@matbee/libreoffice-converter';
+import { fileURLToPath } from 'node:url';
 
 const [input, output] = process.argv.slice(2);
 const formats = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf']);
@@ -16,22 +18,41 @@ try {
 	if (!stat.isFile() || stat.size === 0 || stat.size > 64 * 1024 * 1024) {
 		throw new Error('Expected a nonempty document up to 64 MiB');
 	}
-	bytes = await source.readFile();
+	bytes = Buffer.alloc(stat.size);
+	let offset = 0;
+	while (offset < bytes.length) {
+		const { bytesRead } = await source.read(bytes, offset, bytes.length - offset);
+		if (bytesRead === 0) break;
+		offset += bytesRead;
+	}
+	if (offset !== stat.size || (await source.stat()).size !== stat.size) {
+		throw new Error('Document changed during conversion');
+	}
 } finally {
 	await source.close();
 }
-const filename = 'NotoSansSC-Regular.otf';
-const data = await readFile(new URL(filename, import.meta.url));
-const { default: wasmLoader } = await import('@matbee/libreoffice-converter/wasm/loader');
-const converter = await createConverter({ wasmLoader, fonts: [{ filename, data }] });
-try {
-	const result = await converter.convert(bytes, { inputFormat: format, outputFormat: 'pdf' });
-	if (Buffer.from(result.data.subarray(0, 5)).toString() !== '%PDF-') {
-		throw new Error('Office conversion returned an invalid PDF');
-	}
-	await writeFile(output, result.data, { flag: 'wx' });
-} finally {
-	await converter.destroy();
+
+// Synchronous LibreOffice calls can block the JS event loop inside WebAssembly.
+// Bound the worker from outside and only retry a timeout, once, in a fresh VM.
+const worker = fileURLToPath(new URL('./office-worker.mjs', import.meta.url));
+function convert(timeout, flags) {
+	return spawnSync(process.execPath, [...flags, worker, format], {
+		input: bytes,
+		timeout,
+		killSignal: 'SIGKILL',
+		maxBuffer: 256 * 1024 * 1024,
+		stdio: ['pipe', 'pipe', 'inherit'],
+		windowsHide: true,
+	});
 }
-// Exit the one-shot worker after closing all output files and WASM threads.
-process.exit(0);
+
+let result = convert(30_000, ['--no-wasm-tier-up']);
+if (result.error?.code === 'ETIMEDOUT') {
+	console.error('Office conversion timed out. Retrying once with a new worker.');
+	result = convert(100_000, []);
+}
+if (result.error) throw result.error;
+if (result.status !== 0 || result.stdout.subarray(0, 5).toString() !== '%PDF-') {
+	throw new Error('Office conversion failed to produce a valid PDF');
+}
+await writeFile(output, result.stdout, { flag: 'wx' });

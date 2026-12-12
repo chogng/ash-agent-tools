@@ -16,6 +16,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m unittest -v
+      - run: node --test test_office.mjs
       - run: python build.py "$GITHUB_REF_NAME"
       - run: cd "dist/$GITHUB_REF_NAME" && sha256sum --check SHA256SUMS
       - name: Upload a new draft

@@ -159,7 +159,7 @@ def assemble(cache, target, runtime, release, out):
         add("sources.json", (json.dumps(release, indent=2) + "\n").encode())
         add("THIRD_PARTY.md", (ROOT / "THIRD_PARTY.md").read_bytes())
         if runtime == "node":
-            for name in ("office.mjs", "licenses/MPL-2.0.txt"):
+            for name in ("office.mjs", "office-worker.mjs", "licenses/MPL-2.0.txt"):
                 add(name, (ROOT / name).read_bytes())
         for item in release["archives"]:
             path = cache / item["sha256"]
