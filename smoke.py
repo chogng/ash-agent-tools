@@ -29,7 +29,7 @@ assert pandas.Series([20,22]).sum() == 42
 plot.plot([1,2])
 plot.savefig("chart.png")
 duckdb.sql("select 42 as n").write_parquet("test.parquet")
-assert duckdb.read_parquet("test.parquet").fetchone()[0] == 42
+assert duckdb.read_parquet("test.parquet").fetchall()[0][0] == 42
 if sys.argv[2] != 'aarch64-pc-windows-msvc':
     import pyarrow
     assert pandas.read_parquet("test.parquet").n.sum() == 42
