@@ -1,0 +1,55 @@
+name: Build and verify release draft
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.14"
+      - run: python -m unittest -v
+      - run: python build.py "$GITHUB_REF_NAME"
+      - run: cd "dist/$GITHUB_REF_NAME" && sha256sum --check SHA256SUMS
+      - run: python smoke.py "dist/$GITHUB_REF_NAME"
+      - name: Upload a new draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/$GITHUB_REF_NAME/"* \
+            --verify-tag --draft --title "Ash agent tools $GITHUB_REF_NAME" \
+            --notes-file RELEASE.md
+  desktop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.14"
+      - name: Read the matching pair from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: |
+          gh release download "$GITHUB_REF_NAME" -D dist --pattern "ash-*-$TARGET.zip" --pattern tool-releases.json
+      - run: python smoke.py dist
