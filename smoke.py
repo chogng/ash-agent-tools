@@ -6,6 +6,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -58,6 +59,7 @@ def smoke(directory):
     tools = json.loads((directory / "tool-releases.json").read_text(encoding="utf-8"))[
         "targets"
     ][target]
+    print(f"Checking {target}", flush=True)
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         for name, release in tools.items():
@@ -92,16 +94,21 @@ def smoke(directory):
         }
         env.update(MPLCONFIGDIR=temp, MPLBACKEND="Agg")
 
-        def run(*args):
+        def run(label, *args):
+            print(f"Starting {label}", flush=True)
+            started = time.monotonic()
             subprocess.run(args, cwd=root, env=env, check=True, timeout=180)
+            print(f"{label} passed in {time.monotonic() - started:.1f}s", flush=True)
 
         run(
+            "Node version",
             node,
             "-e",
             "require('node:assert').strictEqual(process.versions.node, process.argv[1])",
             tools["node"]["version"],
         )
         run(
+            "Python, office files, chart and Parquet",
             python,
             "-I",
             "-B",
@@ -113,8 +120,14 @@ def smoke(directory):
             target,
         )
         for ext in ("docx", "xlsx", "pptx"):
-            run(node, root / "node/office.mjs", f"report.{ext}", f"{ext}.pdf")
-        run(python, "-I", "-B", "-X", "utf8", "-c", READ)
+            run(
+                f"{ext} to PDF",
+                node,
+                root / "node/office.mjs",
+                f"report.{ext}",
+                f"{ext}.pdf",
+            )
+        run("PDF text", python, "-I", "-B", "-X", "utf8", "-c", READ)
         print(f"{target} office and analytics smoke test passed")
 
 

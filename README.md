@@ -45,12 +45,12 @@ files, checks text after PDF conversion, plots a chart and tests Parquet.
    Run `python3 update_wheels.py` with uv to refresh only Python wheels.
    Review each platform's package changes and licenses before tagging.
 2. Push a new vMAJOR.MINOR.PATCH tag on the reviewed main commit. The workflow
-   builds the bundles, tests on Linux, creates a draft and verifies the uploaded
-   desktop pairs on macOS and Windows. Review the checks and asset digests,
-   then publish the draft. Never overwrite an existing public tag or its files.
-3. Copy the published tool-releases.json into Ash at
-   `crates/package-store/src/tool-releases.json`. Review the tag, sizes and
-   SHA-256 values against GitHub's asset metadata. The asset name is
+   builds the bundles and creates a draft. Parallel jobs download the matching
+   pairs from that draft and test them on Linux, macOS and Windows. Review
+   the checks and digests, then publish the draft. Never overwrite public assets.
+3. From Ash, run `scripts/.venv/bin/python -m build.lib.agent_tools TAG`
+   with the new tag. The command verifies the manifest and each asset against
+   GitHub's metadata before replacing `crates/package-store/src/tool-releases.json`. The asset name is
    `ash-<runtime>-<target>.zip`. Ash resolves this name under the pinned tag.
    Always import the published manifest because compression libraries can vary.
 4. Test desktop assembly and repair before releasing Ash. Keep old tags available
